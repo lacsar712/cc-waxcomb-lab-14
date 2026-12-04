@@ -32,6 +32,15 @@
         document.getElementById("cross-out").textContent = JSON.stringify(out, null, 2);
         const readyBox = document.getElementById("readiness-box");
         if (readyBox) WX.renderReadiness(readyBox, out.readiness);
+        // 蜂群册详情：对正式转场档，而非萎蔫草稿
+        const hiveId = document.getElementById("cross-hive-id").value.trim();
+        const detailBox = document.getElementById("detail-box");
+        if (hiveId && detailBox) {
+          const detail = await WX.get(api + "/" + encodeURIComponent(hiveId) + "/detail");
+          detailBox.textContent = JSON.stringify(
+            { status: detail.status, relocation: detail.relocation, rest_draft: detail.rest_draft }, null, 2
+          );
+        }
       } catch (ex) {
         WX.flash(ex, true);
       }

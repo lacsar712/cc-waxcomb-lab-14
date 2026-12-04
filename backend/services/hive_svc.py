@@ -58,11 +58,17 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
 def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     if not status:
         raise ValueError("状态不能为空")
-    from services.policy import transition_note, validate_status
+    from services.policy import can_revert_rest, transition_note, validate_status
+    from services import relocation_svc
     validate_status("hive_registry", status)
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    formal = relocation_svc.is_formal_relocated(old.get("hive_no"))
+    if status in relocation_svc.REST_STATUSES and formal:
+        _allowed, reason = can_revert_rest(str(old.get("status")), formal)
+        relocation_svc.record_revert_reject(str(old.get("hive_no")), status, actor, reason)
+        raise ValueError(f"正式转场禁回改休蜂草稿：{reason}")
     with connect() as conn:
         conn.execute(
             "UPDATE hive_registry SET status=?, updated_at=? WHERE id=?",
@@ -74,6 +80,18 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     if not item:
         raise ValueError("记录不存在")
     return item
+
+
+def detail(item_id: int) -> dict[str, Any]:
+    """蜂群册详情：对正式转场档而非萎蔫草稿；休蜂草稿只绑旁层。"""
+    from services import relocation_svc
+    item = get_item(item_id)
+    if not item:
+        raise ValueError("记录不存在")
+    out = dict(item)
+    out["relocation"] = relocation_svc.relocation_view(str(item["hive_no"]))
+    out["rest_draft"] = relocation_svc.rest_draft_view(str(item["hive_no"]))
+    return out
 
 
 def search_keyword(kw: str) -> list[dict[str, Any]]:

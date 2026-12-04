@@ -41,8 +41,10 @@ def create_app():
         config.add_route("api_sum_hives", "/api/hives/summary")
         config.add_route("api_create_hives", "/api/hives")
         config.add_route("api_status_hives", "/api/hives/{item_id}/status")
+        config.add_route("api_detail_hives", "/api/hives/{item_id}/detail")
         config.add_route("api_list_harvests", "/api/harvests")
         config.add_route("api_sum_harvests", "/api/harvests/summary")
+        config.add_route("api_split_harvests", "/api/harvests/split")
         config.add_route("api_create_harvests", "/api/harvests")
         config.add_route("api_status_harvests", "/api/harvests/{item_id}/status")
         config.add_route("api_list_combs", "/api/combs")
@@ -158,6 +160,17 @@ def create_app():
             return {"item": item}
         config.add_view(_status_hives, route_name="api_status_hives", request_method="POST", renderer="json")
 
+        def _detail_hives(request):
+            require_login(request)
+            from services import hive_svc as svc
+            item_id = int(request.matchdict["item_id"])
+            try:
+                return svc.detail(item_id)
+            except ValueError as e:
+                request.response.status = 404
+                return {"error": str(e)}
+        config.add_view(_detail_hives, route_name="api_detail_hives", request_method="GET", renderer="json")
+
         def _list_harvests(request):
             require_login(request)
             from services import harvest_svc as svc
@@ -169,6 +182,12 @@ def create_app():
             from services import harvest_svc as svc
             return svc.summarize()
         config.add_view(_sum_harvests, route_name="api_sum_harvests", request_method="GET", renderer="json")
+
+        def _split_harvests(request):
+            require_login(request)
+            from services import harvest_svc as svc
+            return svc.list_split()
+        config.add_view(_split_harvests, route_name="api_split_harvests", request_method="GET", renderer="json")
 
         def _create_harvests(request):
             u = require_write(request)

@@ -59,10 +59,15 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     if not status:
         raise ValueError("状态不能为空")
     from services.policy import transition_note, validate_status
+    from services import relocation_svc
     validate_status("harvest_shift", status)
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    if status in relocation_svc.REST_STATUSES and relocation_svc.is_formal_relocated(old.get("hive_no")):
+        reason = relocation_svc.formal_revert_reason(str(old.get("hive_no")))
+        relocation_svc.record_revert_reject(str(old.get("hive_no")), status, actor, reason)
+        raise ValueError(f"正式转场禁回改休蜂草稿：{reason}")
     with connect() as conn:
         conn.execute(
             "UPDATE harvest_shift SET status=?, updated_at=? WHERE id=?",
@@ -91,6 +96,26 @@ def summarize() -> dict[str, Any]:
         st = str(r.get("status") or "未知")
         by[st] = by.get(st, 0) + 1
     return {"title": "采蜜班次", "total": len(rows), "by_status": by}
+
+
+def list_split() -> dict[str, Any]:
+    """采蜜读拆开：转场班次（正式转场档）与休蜂草稿（旁层）分栏，互不冒充。"""
+    from services import relocation_svc
+    rows = list_items(500)
+    formal: list[dict[str, Any]] = []
+    rest_draft: list[dict[str, Any]] = []
+    for r in rows:
+        if relocation_svc.is_formal_relocated(str(r.get("hive_no")), str(r.get("shift_no"))):
+            formal.append(r)
+        else:
+            rest_draft.append(r)
+    return {
+        "title": "采蜜班次",
+        "转场班次": formal,
+        "休蜂草稿": rest_draft,
+        "formal_count": len(formal),
+        "rest_draft_count": len(rest_draft),
+    }
 
 
 def page_bundle() -> dict[str, Any]:

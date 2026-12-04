@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 ALLOWED_STATUS = {
-    "hive_registry": {"草稿", "正式", "休蜂"},
+    "hive_registry": {"草稿", "正式", "休蜂", "休蜂草稿"},
     "harvest_shift": {"待开", "采蜜中", "已收工"},
     "comb_sample": {"未抽", "已抽"},
     "extract_batch": {"待摇", "已落桶"},
@@ -15,7 +15,7 @@ ALLOWED_STATUS = {
 }
 
 PAGE_HINTS = {
-    "hives": "草稿蜂群禁开采蜜班次、禁开水分折射。",
+    "hives": "草稿蜂群禁开采蜜班次、禁开水分折射；正式转场禁回改休蜂草稿。",
     "harvests": "采蜜中禁改目标波美度；休蜂蜂群禁开班次。",
     "combs": "休蜂期禁抽巢脾；未抽禁摇蜜落桶。",
     "extracts": "摇蜜间隔未满禁再摇；未抽禁落桶。",
@@ -106,6 +106,15 @@ def can_seal_label(fill_status: str | None, adul_status: str | None, label_statu
     if label_status == "已封存":
         return False, "已封存禁回改草稿标签"
     return True, "可封存标签"
+
+
+def can_revert_rest(hive_status: str | None, formal_relocated: bool) -> tuple[bool, str]:
+    """正式转场档禁回改休蜂草稿（本闸只收正式转场禁回改休蜂，不收波美改参）。"""
+    if formal_relocated:
+        return False, "已定正式转场，禁回改休蜂草稿"
+    if hive_status not in ("休蜂", "休蜂草稿"):
+        return True, "未定正式转场，可回改休蜂"
+    return False, "非正式转场档不在此闸处理"
 
 
 def policy_bundle() -> dict[str, Any]:

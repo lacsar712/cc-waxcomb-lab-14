@@ -4,9 +4,20 @@
   const title = "采蜜班次";
   async function refresh() {
     const rows = await WX.get(api);
-    WX.renderTable(document.getElementById("data-table"), rows.items || [], ["id", "status", "note"]);
+    WX.renderTable(document.getElementById("data-table"), rows.items || [], ["shift_no", "hive_no", "status", "revert_reject", "note"]);
     const sum = await WX.get(api + "/summary");
     document.getElementById("summary-box").textContent = JSON.stringify(sum, null, 2);
+    try {
+      const split = await WX.get(api + "/split");
+      const box = document.getElementById("split-box");
+      if (box) {
+        box.textContent = JSON.stringify(
+          { 转场班次: split.formal_count, 休蜂草稿: split.rest_draft_count }, null, 2
+        );
+      }
+    } catch (e) {
+      WX.flash(e, true);
+    }
   }
   function bind() {
     WX.wireChrome();

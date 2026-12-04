@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS hive_registry(
 CREATE TABLE IF NOT EXISTS harvest_shift(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   shift_no TEXT NOT NULL, hive_no TEXT NOT NULL, target_baum REAL NOT NULL,
-  status TEXT NOT NULL, note TEXT, actor TEXT, created_at TEXT, updated_at TEXT
+  status TEXT NOT NULL, revert_reject TEXT, note TEXT, actor TEXT, created_at TEXT, updated_at TEXT
 );
 CREATE TABLE IF NOT EXISTS comb_sample(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -61,6 +61,26 @@ CREATE TABLE IF NOT EXISTS audit_log(
 );
 """
 
+# 转场账册：正式转场键进切流账册（拒回刷）；回改休蜂被拒的影子进休蜂审计账册（双轨分流）。
+LEDGER_SCHEMA = """
+CREATE TABLE IF NOT EXISTS hive_switch_ledger(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  hive_no TEXT NOT NULL, shift_no TEXT NOT NULL,
+  flag TEXT NOT NULL, status TEXT NOT NULL, detail TEXT,
+  actor TEXT, created_at TEXT, updated_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_switch_ledger
+  ON hive_switch_ledger(hive_no, shift_no, flag);
+CREATE TABLE IF NOT EXISTS rest_audit_ledger(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  hive_no TEXT NOT NULL, shift_no TEXT NOT NULL,
+  flag TEXT NOT NULL, status TEXT NOT NULL, detail TEXT,
+  actor TEXT, created_at TEXT, updated_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_rest_ledger
+  ON rest_audit_ledger(hive_no, shift_no);
+"""
+
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
@@ -76,7 +96,17 @@ def connect() -> sqlite3.Connection:
 def ensure_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        conn.executescript(LEDGER_SCHEMA)
         conn.commit()
+        _migrate_columns(conn)
+        conn.commit()
+
+
+def _migrate_columns(conn: sqlite3.Connection) -> None:
+    """旧库补列：harvest_shift.revert_reject（回改拒因留采蜜条）。"""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(harvest_shift)").fetchall()}
+    if "revert_reject" not in cols:
+        conn.execute("ALTER TABLE harvest_shift ADD COLUMN revert_reject TEXT")
 
 
 def audit(table: str, row_id: int, action: str, detail: str, actor: str) -> None:

@@ -8,10 +8,12 @@ from services.policy import (
     can_open_fill,
     can_open_harvest,
     can_refract,
+    can_revert_rest,
     can_sample_comb,
     can_screen_adulteration,
     can_seal_label,
 )
+from services import relocation_svc
 
 
 def _st(row: dict[str, Any] | None, key: str = "status") -> str | None:
@@ -57,6 +59,11 @@ def readiness_from_snapshot(snap: dict[str, Any]) -> dict[str, Any]:
 
     seal_ok, seal_msg = can_seal_label(_st(fill), _st(adul), _st(label))
     checks.append({"code": "seal_label", "title": "可否封标签", "ok": seal_ok, "detail": seal_msg})
+
+    hive_no = str(hive.get("hive_no") or "")
+    formal = relocation_svc.is_formal_relocated(hive_no, str(snap.get("shift_no") or "")) if hive_no else False
+    rv_ok, rv_msg = can_revert_rest(_st(hive), formal)
+    checks.append({"code": "revert_rest", "title": "可否回改休蜂", "ok": rv_ok, "detail": rv_msg})
 
     checks.append({
         "code": "extract_gap",
